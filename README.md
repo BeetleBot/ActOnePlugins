@@ -27,38 +27,15 @@ You need a version of ActOne with the **Discover** tab. Installed plugins work o
 
 ### Updates and reinstalling
 
-ActOne checks at startup up to once a day. Open **Plugin Manager → Check for updates** to check sooner. **Updates** lists changed plugins, including edits published under the same version number. Choose **Update** or **Update all**. You can also switch on automatic downloads in **Updates**.
+ActOne checks at startup when at least one plugin is installed, even if disabled. A successful startup check starts a 24-hour wait. Opening Plugin Manager refreshes the catalog independently and can restore an exact match for a previously approved bundled official plugin. Open **Plugin Manager → Check for updates** to check sooner. **Updates** lists changed plugins, including edits published under the same version number. Choose **Update** or **Update all**. You can also switch on automatic downloads in **Updates**.
 
 **Reinstall** downloads the current package again, even when the content is identical. Changed code requires a fresh review before you enable it. An unchanged reinstall preserves an existing approval. **Remove** uninstalls a catalog plugin while keeping its saved preferences.
 
-## Write your first plugin
+## Create a plugin
 
-Create a file named `SceneCount.actPlugin` in a new folder. The opening comment describes the plugin. The JavaScript below it registers a command.
+Start with the [one-file tutorial](https://github.com/BeetleBot/ActOnePlugins/wiki/Your-first-plugin), then try a [themed panel](https://github.com/BeetleBot/ActOnePlugins/wiki/Themes). The [API reference](https://github.com/BeetleBot/ActOnePlugins/wiki/API-Reference) lists each call, its purpose, result and required access. Use the [SDK declarations](https://github.com/BeetleBot/ActOne-Screenplay/blob/HEAD/plugins/sdk/actone-plugin.d.ts) for editor completion.
 
-```js
-/* actone
-{
-  "id": "example.scene-count",
-  "name": "Scene Count",
-  "description": "Shows the number of scenes in your active script.",
-  "version": "1.0.0",
-  "minActOneVersion": "0.9.0",
-  "api": 1,
-  "scope": "script",
-  "permissions": ["script.read", "ui.notifications"],
-  "commands": [{"id": "count", "title": "Count Scenes"}]
-}
-*/
-ActOne.command("count", async () => {
-  await ActOne.ui.notify({ type: "info", message: ActOne.scenes().length + " scenes" })
-})
-```
-
-Import the file, enable it and run **Count Scenes** from the Command Palette. ActOne imports a copy. Reimport after editing your source file. Use **View Logs** in Plugin Manager to investigate errors.
-
-For a plugin with images or HTML, put one entry file at the top of the plugin folder and list each supporting file in the manifest’s `assets` array. Use relative paths with forward slashes. Keep the entry under 256 KiB, the opening comment within 8 KiB and the whole package within 128 files and 8 MiB.
-
-[Author guide](https://github.com/BeetleBot/ActOne-Screenplay/blob/main/docs/plugin-documentation/getting-started.md) · [API reference](https://github.com/BeetleBot/ActOne-Screenplay/blob/main/docs/plugin-documentation/api-v1.md) · [Permissions](https://github.com/BeetleBot/ActOne-Screenplay/blob/main/docs/plugin-documentation/permissions.md) · [Editor autocomplete](https://github.com/BeetleBot/ActOne-Screenplay/blob/main/plugins/sdk/actone-plugin.d.ts)
+[Installation and updates](https://github.com/BeetleBot/ActOnePlugins/wiki/Catalog) · [Permissions](https://github.com/BeetleBot/ActOnePlugins/wiki/Permissions) · [Submission guide](https://github.com/BeetleBot/ActOnePlugins/wiki/Publishing)
 
 ## Submit a community plugin
 
