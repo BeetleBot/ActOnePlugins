@@ -1,0 +1,54 @@
+name: Plugin catalog
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts
+      - run: python3 scripts/publish.py "$RUNNER_TEMP/preview"
+      - run: node --test scripts/official.test.mjs
+
+  publish:
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: plugin-distribution
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and sign
+        env:
+          PLUGIN_SIGNING_KEY: ${{ secrets.PLUGIN_SIGNING_KEY }}
+        run: python3 scripts/publish.py "$RUNNER_TEMP/Dist" --sign
+      - name: Publish catalog and packages together
+        run: |
+          set -euo pipefail
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "A newer main commit superseded this run."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code origin refs/heads/dist; then
+            git fetch origin refs/heads/dist
+            git switch -c dist FETCH_HEAD
+          else
+            git switch --orphan dist
+          fi
+          mkdir -p Dist
+          cp -R "$RUNNER_TEMP/Dist/." Dist/
+          git add Dist
+          git commit -m "Publish plugins from $GITHUB_SHA"
+          git push origin HEAD:refs/heads/dist
