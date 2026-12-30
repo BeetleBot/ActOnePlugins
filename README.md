@@ -1,6 +1,6 @@
 # ActOne Plugins
 
-[![Plugin catalog](https://github.com/BeetleBot/ActOnePlugins/actions/workflows/publish.yml/badge.svg)](https://github.com/BeetleBot/ActOnePlugins/actions/workflows/publish.yml)
+[![Plugin catalog](https://github.com/BeetleBot/ActOnePlugins/actions/workflows/publish.yml/badge.svg?branch=main&event=push)](https://github.com/BeetleBot/ActOnePlugins/actions/workflows/publish.yml)
 
 Official and reviewed community plugins for [ActOne Screenplay](https://github.com/BeetleBot/ActOne-Screenplay). Use them to format a screenplay, prepare sides for an actor or extract the files in a saved project.
 
