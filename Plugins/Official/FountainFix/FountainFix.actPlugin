@@ -3,7 +3,7 @@
   "id": "actone.fountain-fix",
   "name": "Fountain Fix",
   "description": "Normalizes Fountain spacing, dialogue blocks, syntax prefixes, inline notes and title-page layout.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "minActOneVersion": "0.9.0",
   "api": 1,
   "scope": "script",
@@ -54,6 +54,8 @@ function stripBreakdownNotes(line) {
   )
 }
 function stripFormatting(text) {
+  // Most lines contain no inline markup. Avoid six regex replacements on each pass.
+  if (!/[/*[=_]/.test(text)) return text.trim()
   let prev = ""
   let curr = text
   while (curr !== prev) {
@@ -68,8 +70,7 @@ function stripFormatting(text) {
   }
   return curr.trim()
 }
-function parseScreenplayLines(rawText) {
-  const rawLines = rawText.split(/\r?\n/)
+function parseScreenplayLines(rawLines) {
   const parsedLines = []
   let inTitlePage = true
   let lastTitlePageType = L.titlePageUnknown
@@ -165,11 +166,11 @@ function parseScreenplayLines(rawText) {
   }
   return parsedLines
 }
-function countChanges(rawText, formattedText, stats, rawLineCount) {
-  const finalLinesCount = formattedText.split(/\r?\n/).length
+function countChanges(output, stats, rawLineCount) {
+  const finalLinesCount = Math.max(1, output.length)
   const linesRemoved = Math.max(0, rawLineCount - finalLinesCount)
   return {
-    formattedText,
+    formattedText: output.join("\n"),
     linesRemoved,
     dialogueSpacesCleaned: stats.dialogueSpacesCleaned,
     syntaxPrefixesTrimmed: stats.syntaxPrefixesTrimmed,
@@ -177,13 +178,13 @@ function countChanges(rawText, formattedText, stats, rawLineCount) {
     totalChanges: linesRemoved + stats.dialogueSpacesCleaned + stats.syntaxPrefixesTrimmed + stats.notesTrimmed
   }
 }
-function fixFormatting(rawText) {
+function fixFormatting(lines) {
   let dialogueSpacesCleaned = 0
   let syntaxPrefixesTrimmed = 0
   let notesTrimmed = 0
-  const rawLines = rawText.split(/\r?\n/)
-  const cleaned = rawLines.map((line) => {
-    let cleanedText = line.trim()
+  const cleaned = lines.map((line) => {
+    let cleanedText = line.rawText.trim()
+    if (!cleanedText) return ""
     const preSyntax = cleanedText
     if (cleanedText.startsWith(".")) {
       cleanedText = "." + cleanedText.slice(1).trimStart()
@@ -200,6 +201,7 @@ function fixFormatting(rawText) {
       cleanedText = "~" + cleanedText.slice(1).trimStart()
     }
     if (cleanedText !== preSyntax) syntaxPrefixesTrimmed++
+    if (!cleanedText.includes("[[") && !cleanedText.includes("]]")) return cleanedText
     const preNotes = cleanedText
     cleanedText = cleanedText.replace(/\[\[\s+/g, "[[").replace(/\s+\]\]/g, "]]")
     if (cleanedText !== preNotes) notesTrimmed++
@@ -209,21 +211,25 @@ function fixFormatting(rawText) {
   let idx = 0
   while (idx < cleaned.length) {
     const line = cleaned[idx]
-    const trimmed = line.trim()
-    const clean = stripFormatting(trimmed) || trimmed
-    const isPrevEmpty = idx === 0 || cleaned[idx - 1].trim() === ""
+    if (!line || (idx > 0 && cleaned[idx - 1])) {
+      dialogueMergedLines.push(line)
+      idx++
+      continue
+    }
+    const trimmed = line
+    const clean = stripFormatting(line) || line
     const isCaps = clean === clean.toUpperCase() && /[A-Z]/.test(clean)
     const isForcedChar = clean.startsWith("@")
     let isChar = false
-    if ((isCaps || isForcedChar) && isPrevEmpty && trimmed !== "") {
+    if (isCaps || isForcedChar) {
       const isHeading = /^(INT|EXT|I\/E|I\.?\/?E\.?|E\/I|E\.?\/?I\.?)\b/i.test(clean) || clean.startsWith(".")
       const isTransition = clean.endsWith("TO:")
       const isOutline = trimmed.startsWith("#") || (trimmed.startsWith("=") && !trimmed.startsWith("=="))
       if (!isHeading && !isTransition && !isOutline) {
         let nextNonEmptyIdx = idx + 1
-        while (nextNonEmptyIdx < cleaned.length && cleaned[nextNonEmptyIdx].trim() === "") nextNonEmptyIdx++
+        while (nextNonEmptyIdx < cleaned.length && cleaned[nextNonEmptyIdx] === "") nextNonEmptyIdx++
         if (nextNonEmptyIdx < cleaned.length) {
-          const nextTrimmed = cleaned[nextNonEmptyIdx].trim()
+          const nextTrimmed = cleaned[nextNonEmptyIdx]
           const nextClean = stripFormatting(nextTrimmed) || nextTrimmed
           const nextIsHeading = /^(INT|EXT|I\/E|I\.?\/?E\.?|E\/I|E\.?\/?I\.?)\b/i.test(nextClean) || nextClean.startsWith(".")
           const nextIsTransition = nextClean.endsWith("TO:") && nextClean === nextClean.toUpperCase() && /[A-Z]/.test(nextClean)
@@ -240,7 +246,7 @@ function fixFormatting(rawText) {
       let lastType = "character"
       while (j < cleaned.length) {
         const nextLine = cleaned[j]
-        const nextTrimmed = nextLine.trim()
+        const nextTrimmed = nextLine
         if (nextTrimmed === "") {
           crossedEmpty = true
           j++
@@ -271,8 +277,7 @@ function fixFormatting(rawText) {
       idx++
     }
   }
-  const cleanedRawText = dialogueMergedLines.join("\n")
-  const cleanedDocLines = parseScreenplayLines(cleanedRawText)
+  const cleanedDocLines = parseScreenplayLines(dialogueMergedLines)
   let firstBodyIndex = -1
   for (let i = 0; i < cleanedDocLines.length; i++) {
     const t = cleanedDocLines[i].type
@@ -282,76 +287,38 @@ function fixFormatting(rawText) {
       break
     }
   }
-  if (firstBodyIndex === -1) {
-    const titlePageLines = []
-    let lastWasEmpty = false
-    for (const line of dialogueMergedLines) {
-      if (line === "") {
-        if (!lastWasEmpty) {
-          titlePageLines.push("")
-          lastWasEmpty = true
-        }
-      } else {
-        titlePageLines.push(line)
-        lastWasEmpty = false
-      }
-    }
-    const result = titlePageLines.join("\n")
-    return countChanges(rawText, result, { dialogueSpacesCleaned, syntaxPrefixesTrimmed, notesTrimmed }, rawLines.length)
+  if (firstBodyIndex === -1) firstBodyIndex = dialogueMergedLines.length
+  const resultLines = []
+  for (let i = 0; i < firstBodyIndex; i++) {
+    const line = dialogueMergedLines[i]
+    if (line !== "" || resultLines[resultLines.length - 1] !== "") resultLines.push(line)
   }
-  const titlePageLines = []
-  let lastWasEmpty = false
-  for (const line of dialogueMergedLines.slice(0, firstBodyIndex)) {
-    if (line === "") {
-      if (!lastWasEmpty) {
-        titlePageLines.push("")
-        lastWasEmpty = true
-      }
-    } else {
-      titlePageLines.push(line)
-      lastWasEmpty = false
-    }
-  }
-  const bodyElements = cleanedDocLines
-    .slice(firstBodyIndex)
-    .map((line, iIdx) => ({ ...line, originalIndex: firstBodyIndex + iIdx }))
-    .filter((line) => line.type !== L.empty)
   const isDialogueType = (type) =>
     type === L.character || type === L.parenthetical || type === L.dialogue ||
     type === L.dualDialogueCharacter || type === L.dualDialogueParenthetical || type === L.dualDialogue
   const isDialogueSubElement = (type) =>
     type === L.parenthetical || type === L.dialogue ||
     type === L.dualDialogueParenthetical || type === L.dualDialogue
-  const hasEmptyBetween = (startIdx, endIdx) => {
-    for (let i = startIdx + 1; i < endIdx; i++) {
-      if (cleanedDocLines[i].type === L.empty) return true
+  // Keep only the previous element and its separator instead of copying every body line.
+  let previous = null
+  let separated = false
+  for (let i = firstBodyIndex; i < cleanedDocLines.length; i++) {
+    const current = cleanedDocLines[i]
+    if (current.type === L.empty) {
+      separated = true
+      continue
     }
-    return false
-  }
-  const resultLines = [...titlePageLines]
-  let prevElement = null
-  for (let i = 0; i < bodyElements.length; i++) {
-    const curr = bodyElements[i]
-    if (prevElement === null) {
-      resultLines.push(curr.text)
-    } else {
-      let spacing
-      if (isDialogueSubElement(curr.type) && isDialogueType(prevElement.type)) {
-        spacing = 0
-      } else if (curr.type === L.action && prevElement.type === L.action) {
-        spacing = hasEmptyBetween(prevElement.originalIndex, curr.originalIndex) ? 1 : 0
-      } else if (curr.type === L.lyrics && prevElement.type === L.lyrics) {
-        spacing = hasEmptyBetween(prevElement.originalIndex, curr.originalIndex) ? 1 : 0
-      } else {
-        spacing = 1
-      }
-      if (spacing === 1) resultLines.push("")
-      resultLines.push(curr.text)
+    if (previous) {
+      const dialogue = isDialogueSubElement(current.type) && isDialogueType(previous.type)
+      const continuous = current.type === previous.type &&
+        (current.type === L.action || current.type === L.lyrics) && !separated
+      if (!dialogue && !continuous) resultLines.push("")
     }
-    prevElement = curr
+    resultLines.push(current.text)
+    previous = current
+    separated = false
   }
-  const finalFormattedText = resultLines.join("\n")
-  return countChanges(rawText, finalFormattedText, { dialogueSpacesCleaned, syntaxPrefixesTrimmed, notesTrimmed }, rawLines.length)
+  return countChanges(resultLines, { dialogueSpacesCleaned, syntaxPrefixesTrimmed, notesTrimmed }, lines.length)
 }
 function resultDialog(report) {
   const clean = report.totalChanges === 0
@@ -375,8 +342,7 @@ ActOne.command("fix", async () => {
     await ActOne.ui.notify({ type: "error", message: "Fountain Fix needs an active screenplay." })
     return
   }
-  const raw = lines.map((line) => line.rawText).join("\n")
-  const report = fixFormatting(raw)
+  const report = fixFormatting(lines)
   if (report.totalChanges > 0) {
     const result = ActOne.replaceScript(report.formattedText)
     if (!result || !result.ok) {
