@@ -21,6 +21,8 @@ You need a version of ActOne with the **Discover** tab. Installed plugins work o
 | [Every Line by a Character](Plugins/Official/EveryLineByCharacter/EveryLineByCharacter.actPlugin) | Creates a new script with one character’s dialogue or the full scenes where they speak. |
 | [Fountain Fix](Plugins/Official/FountainFix/FountainFix.actPlugin) | Cleans up dialogue spacing, notes, title pages and Fountain formatting in one undoable edit. |
 
+**Fountain Fix 1.0.3** fixes repeated blank-line counts between speakers and skips edits when the screenplay is already clean.
+
 **Fountain Fix 1.0.2** reduces repeated formatting work on long screenplays. The test suite checks dialogue spacing and scene preservation on scripts of up to 12,000 lines.
 
 ### Updates and reinstalling

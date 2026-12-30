@@ -3,7 +3,7 @@
   "id": "actone.fountain-fix",
   "name": "Fountain Fix",
   "description": "Normalizes Fountain spacing, dialogue blocks, syntax prefixes, inline notes and title-page layout.",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "minActOneVersion": "0.9.0",
   "api": 1,
   "scope": "script",
@@ -166,16 +166,20 @@ function parseScreenplayLines(rawLines) {
   }
   return parsedLines
 }
-function countChanges(output, stats, rawLineCount) {
+function countChanges(output, stats, lines) {
+  // A separator temporarily skipped during dialogue parsing can return in the final layout.
+  const unchanged = output.length === lines.length && output.every((text, i) => text === lines[i].rawText)
+  const rawLineCount = lines.length
   const finalLinesCount = Math.max(1, output.length)
   const linesRemoved = Math.max(0, rawLineCount - finalLinesCount)
   return {
-    formattedText: output.join("\n"),
+    formattedText: unchanged ? null : output.join("\n"),
     linesRemoved,
-    dialogueSpacesCleaned: stats.dialogueSpacesCleaned,
+    dialogueSpacesCleaned: unchanged ? 0 : stats.dialogueSpacesCleaned,
     syntaxPrefixesTrimmed: stats.syntaxPrefixesTrimmed,
     notesTrimmed: stats.notesTrimmed,
-    totalChanges: linesRemoved + stats.dialogueSpacesCleaned + stats.syntaxPrefixesTrimmed + stats.notesTrimmed
+    // Dialogue blanks are already included in Lines Removed.
+    totalChanges: unchanged ? 0 : Math.max(linesRemoved, stats.dialogueSpacesCleaned) + stats.syntaxPrefixesTrimmed + stats.notesTrimmed
   }
 }
 function fixFormatting(lines) {
@@ -242,15 +246,14 @@ function fixFormatting(lines) {
     if (isChar) {
       dialogueMergedLines.push(line)
       let j = idx + 1
-      let crossedEmpty = false
+      let pendingBlanks = 0
       let lastType = "character"
       while (j < cleaned.length) {
         const nextLine = cleaned[j]
         const nextTrimmed = nextLine
         if (nextTrimmed === "") {
-          crossedEmpty = true
+          pendingBlanks++
           j++
-          dialogueSpacesCleaned++
           continue
         }
         const nextClean = stripFormatting(nextTrimmed) || nextTrimmed
@@ -259,14 +262,19 @@ function fixFormatting(lines) {
         const nextIsOutline = nextTrimmed.startsWith("#") || (nextTrimmed.startsWith("=") && !nextTrimmed.startsWith("=="))
         const nextIsForced = nextClean.startsWith("@") || nextClean.startsWith("!") || nextClean.startsWith("~")
         let isNewChar = false
-        if (nextClean === nextClean.toUpperCase() && /[A-Z]/.test(nextClean) && crossedEmpty) isNewChar = true
+        if (nextClean === nextClean.toUpperCase() && /[A-Z]/.test(nextClean) && pendingBlanks > 0) isNewChar = true
         const nextIsParenthetical = nextClean.startsWith("(")
         const shouldEndDialogue = nextIsHeading || nextIsTransition || nextIsOutline || nextIsForced || isNewChar ||
-          (crossedEmpty && lastType === "dialogue" && !nextIsParenthetical)
+          (pendingBlanks > 0 && lastType === "dialogue" && !nextIsParenthetical)
         if (shouldEndDialogue) {
-          if (crossedEmpty) dialogueMergedLines.push("")
+          if (pendingBlanks > 0) {
+            dialogueMergedLines.push("")
+            dialogueSpacesCleaned += pendingBlanks - 1
+          }
           break
         }
+        dialogueSpacesCleaned += pendingBlanks
+        pendingBlanks = 0
         dialogueMergedLines.push(nextLine)
         lastType = nextIsParenthetical ? "parenthetical" : "dialogue"
         j++
@@ -318,7 +326,7 @@ function fixFormatting(lines) {
     previous = current
     separated = false
   }
-  return countChanges(resultLines, { dialogueSpacesCleaned, syntaxPrefixesTrimmed, notesTrimmed }, lines.length)
+  return countChanges(resultLines, { dialogueSpacesCleaned, syntaxPrefixesTrimmed, notesTrimmed }, lines)
 }
 function resultDialog(report) {
   const clean = report.totalChanges === 0
@@ -326,7 +334,7 @@ function resultDialog(report) {
     title: "Fountain Fix Result",
     message: clean ? "Already Clean" : "Format Cleaned & Fixed",
     summary: clean
-      ? "Your screenplay matches all industry formatting rules."
+      ? "Fountain Fix found no formatting changes to make."
       : report.totalChanges + " total layout adjustment" + (report.totalChanges === 1 ? "" : "s") + " applied.",
     details: [
       { label: "Lines Removed", value: report.linesRemoved },
